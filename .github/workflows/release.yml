@@ -28,8 +28,8 @@ jobs:
           import base64, hashlib, hmac, io, json, os, pathlib, secrets, time, urllib.request, urllib.parse, urllib.error, zipfile
           p=pathlib.Path('release/approved.json')
           req=json.loads(p.read_text())
-          if not req.get('bootstrap_043'): raise SystemExit(0)
-          assert req['version']=='0.4.3'
+          if not (req.get('bootstrap_043') or req.get('delta_051')): raise SystemExit(0)
+          assert req['version'] in ('0.4.3','0.5.1')
           def b64(data): return base64.urlsafe_b64encode(data).rstrip(b'=')
           def jwt():
               now=int(time.time())
@@ -61,6 +61,23 @@ jobs:
           assert meta['version']=='0.4.2' and meta['channel']=='unlisted'
           data=download(meta['file']['url'])
           assert hashlib.sha256(data).hexdigest()=='4db2797db7d5530415478cd7e82955b598ce750e4f60c4ae76a4a696f852ad14', 'Baseline hash mismatch'
+          if req.get('delta_051'):
+              import zlib
+              assert req['version']=='0.5.1'
+              names=set(req['hashes'])
+              assert names=={'README.txt','art.js','background.js','backup.js','hall.css','hall.html','hall.js','manifest.json','meeting.js','panel.css','panel.html','panel.js'}
+              assert set(req['delta'])<=names
+              out=io.BytesIO()
+              with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as target:
+                  for name in sorted(names):
+                      original=source.read(name) if name in source.namelist() else b''
+                      content=zlib.decompressobj(zdict=original).decompress(base64.b64decode(req['delta'][name],validate=True)) if name in req['delta'] else original
+                      assert hashlib.sha256(content).hexdigest()==req['hashes'][name], 'Approved file hash mismatch: '+name
+                      target.writestr(name,content)
+              req['zip_base64']=base64.b64encode(out.getvalue()).decode()
+              p.write_text(json.dumps(req))
+              print('All 12 approved 0.5.1 source file hashes verified')
+              raise SystemExit(0)
           expected={
               'README.txt':'f0de56fdef793583c85a29d4fa81ae471d0586625cacce5e15086ba67e30338f',
               'art.js':'21fd329fb7648bf9e95bd2e5532236fe6395aff2b0139fe5b984da26bb3f6d9b',
