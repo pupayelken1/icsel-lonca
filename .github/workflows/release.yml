@@ -128,7 +128,58 @@ jobs:
         run: npm install --global web-ext@10.9.0
       - name: Validate extension
         run: web-ext lint --self-hosted --source-dir extension
+      - name: Retrieve and verify existing approved Mozilla release
+        id: existing
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          python - <<'PY'
+          import hashlib, base64, hmac, io, json, os, pathlib, secrets, time, urllib.request, urllib.parse, urllib.error, zipfile
+          def b64(data): return base64.urlsafe_b64encode(data).rstrip(b'=')
+          def jwt():
+              now=int(time.time())
+              msg=b64(b'{"alg":"HS256","typ":"JWT"}')+b'.'+b64(json.dumps(dict(iss=os.environ['WEB_EXT_API_KEY'].strip(),jti=secrets.token_hex(16),iat=now,exp=now+60)).encode())
+              return (msg+b'.'+b64(hmac.new(os.environ['WEB_EXT_API_SECRET'].strip().encode(),msg,hashlib.sha256).digest())).decode()
+          class SafeRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  assert urllib.parse.urlsplit(newurl).scheme=='https'
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          opener=urllib.request.build_opener(SafeRedirect())
+          def download(url,limit):
+              parsed=urllib.parse.urlsplit(url)
+              assert parsed.scheme=='https' and parsed.hostname in ('addons.mozilla.org','addons.cdn.mozilla.net') and not parsed.username and not parsed.password
+              request=urllib.request.Request(url,headers={'User-Agent':'IcselLoncaRelease/1.0'})
+              if parsed.hostname=='addons.mozilla.org': request.add_unredirected_header('Authorization','JWT '+jwt())
+              with opener.open(request,timeout=60) as response: data=response.read(limit+1)
+              assert len(data)<=limit
+              return data
+          version=pathlib.Path('release-version.txt').read_text()
+          endpoint='https://addons.mozilla.org/api/v5/addons/addon/'+urllib.parse.quote('icsel-lonca@personal.invalid',safe='')+'/versions/'+version+'/'
+          try:
+              meta=json.loads(download(endpoint,1000000))
+          except urllib.error.HTTPError as error:
+              if error.code!=404: raise
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out: out.write('found=false\n')
+              raise SystemExit(0)
+          assert meta['version']==version and meta['channel']=='unlisted'
+          data=download(meta['file']['url'],25000000)
+          root=pathlib.Path('extension')
+          expected={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file()}
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              actual={n for n in z.namelist() if not n.startswith('META-INF/') and not n.endswith('/')}
+              assert actual==set(expected), 'Existing release files differ'
+              for name,content in expected.items():
+                  assert z.read(name)==content, 'Existing release content differs: '+name
+              assert any(n.startswith('META-INF/') for n in z.namelist())
+          signed=pathlib.Path('signed')
+          signed.mkdir(exist_ok=True)
+          (signed/('icsel-lonca-'+version+'.xpi')).write_bytes(data)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out: out.write('found=true\n')
+          print('Existing Mozilla signed package matches approved content')
+          PY
       - name: Sign with Mozilla
+        if: steps.existing.outputs.found != 'true'
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
