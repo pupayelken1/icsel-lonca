@@ -28,8 +28,8 @@ jobs:
           import base64, hashlib, hmac, io, json, os, pathlib, secrets, time, urllib.request, urllib.parse, urllib.error, zipfile
           p=pathlib.Path('release/approved.json')
           req=json.loads(p.read_text())
-          if not (req.get('bootstrap_043') or req.get('delta_051') or req.get('patch_052')): raise SystemExit(0)
-          assert req['version'] in ('0.4.3','0.5.1','0.5.2')
+          if not (req.get('bootstrap_043') or req.get('delta_051') or req.get('patch_052') or req.get('patch_053')): raise SystemExit(0)
+          assert req['version'] in ('0.4.3','0.5.1','0.5.2','0.5.3')
           def b64(data): return base64.urlsafe_b64encode(data).rstrip(b'=')
           def jwt():
               now=int(time.time())
@@ -61,10 +61,11 @@ jobs:
           assert meta['version']=='0.4.2' and meta['channel']=='unlisted'
           data=download(meta['file']['url'])
           assert hashlib.sha256(data).hexdigest()=='4db2797db7d5530415478cd7e82955b598ce750e4f60c4ae76a4a696f852ad14', 'Baseline hash mismatch'
-          if req.get('patch_052'):
-              endpoint='https://addons.mozilla.org/api/v5/addons/addon/'+urllib.parse.quote('icsel-lonca@personal.invalid',safe='')+'/versions/0.5.1/'
+          if req.get('patch_052') or req.get('patch_053'):
+              baseline='0.5.2' if req.get('patch_053') else '0.5.1'
+              endpoint='https://addons.mozilla.org/api/v5/addons/addon/'+urllib.parse.quote('icsel-lonca@personal.invalid',safe='')+'/versions/'+baseline+'/'
               meta=json.loads(download(endpoint))
-              assert meta['version']=='0.5.1' and meta['channel']=='unlisted'
+              assert meta['version']==baseline and meta['channel']=='unlisted'
               data=download(meta['file']['url'])
               names=set(req['baseline_hashes'])
               assert names==set(req['hashes'])=={'README.txt','art.js','background.js','backup.js','hall.css','hall.html','hall.js','manifest.json','meeting.js','panel.css','panel.html','panel.js'}
@@ -91,7 +92,7 @@ jobs:
                       target.writestr(name,content)
               req['zip_base64']=base64.b64encode(out.getvalue()).decode()
               p.write_text(json.dumps(req))
-              print('All 12 approved 0.5.2 source hashes verified')
+              print('All 12 approved source hashes verified for '+req['version'])
               raise SystemExit(0)
           if req.get('delta_051'):
               import zlib
