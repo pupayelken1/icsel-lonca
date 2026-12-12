@@ -1,24 +1,24 @@
 {
-  "version": "0.5.2",
-  "patch_052": true,
+  "version": "0.5.3",
+  "patch_053": true,
   "baseline_hashes": {
-    "README.txt": "15390455113f9413bffc0603012a45658666e2b46c349231e33fd7c4ef9333fd",
+    "README.txt": "5a81833646edf396688cb1aa7a16dd029257b9821db217ac18029be9db4e2337",
     "art.js": "21fd329fb7648bf9e95bd2e5532236fe6395aff2b0139fe5b984da26bb3f6d9b",
     "background.js": "b9fb2291c0eebfd3cb83e709809404bf8c5d70a97d3faade0aa2132919f432bc",
     "backup.js": "5e73c2717eb04a6dd7801d0bf318b285204282f1cef314a47b1142d470d21ad8",
     "hall.css": "2f9444efb71fa806f96b956bf7b76fc190e4dcd5b6f8bac4ceaf15bc412d9ef0",
-    "hall.html": "38de6728e8dcba4a38849af803f5b25b7a7e699ab0fe5e752e89efb143bd893b",
+    "hall.html": "dd7a2db99cb29f54d8c455f0cbe891cd78ee6f236b0386a941b5ef66f9708bc3",
     "hall.js": "ab597fb1427125902a70a39237dde21146da556e24897c30fe6948dd63534966",
-    "manifest.json": "12085e499231ccf2720b535a7842761d83b6cdd9b179bbdfe149cd9d9b6ea841",
+    "manifest.json": "396419897fb064c649a5bf8c5593f8fbedc307c08b3642c284857d3937908978",
     "meeting.js": "39e8a8e89c7b69b5f346dced46761048723e0001b4d36f716db26dd1f7fdae83",
-    "panel.css": "1b6a4142ea8a69ad0a0267ad985e90fbe161afa32ea2c972fccd2b95a509d161",
-    "panel.html": "de902789ec967dfa56456df0dc28b6d62a7871abbc5e892a3914339c73316125",
-    "panel.js": "179a3b5fc1570302e69ccdf7b8f8888da5bf81b357a1e01a8891e7981f2f3abf"
+    "panel.css": "b467661b98dfe77d7e683d9c259be378119fb8a23ec55554f6d017ad3d9ff654",
+    "panel.html": "53e7b75f72c0e2cf79bdf104f73b13b0aa69f90e434a73128bbea1a58928c087",
+    "panel.js": "99c00dcfdc495ee7aa2c9c3db4c7afe38b61d0321903a6b12f7f79ef1f705e6b"
   },
   "baseline_manifest": {
     "manifest_version": 3,
     "name": "İçsel Lonca",
-    "version": "0.5.1",
+    "version": "0.5.2",
     "description": "Yaşayan lonca salonu ve ChatGPT proje bağlantıları.",
     "permissions": [
       "storage"
@@ -52,71 +52,69 @@
     ]
   },
   "patches": {
-    "manifest.json": [
+    "meeting.js": [
       [
-        "\"version\": \"0.5.1\"",
-        "\"version\": \"0.5.2\""
+        " const key=id=>'guildMeeting:'+id;",
+        " const key=id=>'guildMeeting:'+id;\n const recentKey=id=>'guildMeetingRecent:'+id;"
+      ],
+      [
+        " async function read(windowId)",
+        " function project(raw){const u=valid(raw);return u?new URL(u).pathname.match(/^\\/g\\/(g-p-[\\w-]+)(?:\\/|$)/)?.[1]||null:null}\n function belongs(binding,actual){const a=valid(actual);return !!a&&(a===binding||(!isConversation(binding)&&project(binding)!==null&&project(binding)===project(a)))}\n async function read(windowId)"
+      ],
+      [
+        "  let tab=null;try{const tabs=await browser.tabs.query({windowId:win.id});tab=tabs.find(t=>Number.isInteger(t.id)&&valid(t.url)===url)||null;}catch{}",
+        "  const recent=(await browser.storage.session.get(recentKey(win.id)))[recentKey(win.id)]||[];\n  const remembered=recent.find(x=>x.memberId===member.id&&x.binding===url);\n  let tab=null;try{const tabs=await browser.tabs.query({windowId:win.id});tab=tabs.find(t=>Number.isInteger(t.id)&&t.id===remembered?.tabId&&belongs(url,t.url))||tabs.find(t=>Number.isInteger(t.id)&&valid(t.url)===url)||null;}catch{}"
+      ],
+      [
+        "  await browser.storage.session.set({[key(win.id)]:{memberId:member.id,hallTabId:hallTabId??old?.hallTabId??null,chatTabId:tab.id}});",
+        "  await browser.storage.session.set({[key(win.id)]:{memberId:member.id,hallTabId:hallTabId??old?.hallTabId??null,chatTabId:tab.id},[recentKey(win.id)]:[...recent.filter(x=>x.memberId!==member.id),{memberId:member.id,binding:url,tabId:tab.id}]});"
       ]
     ],
     "panel.html": [
       [
-        "Mesajlarını sağdaki gerçek ChatGPT sekmesinde yaz. Lonca sohbetlerini okumaz.",
-        "Mesajlarını yanındaki gerçek ChatGPT ekranında yaz. Üye değiştirirken sohbetlerin açık kalır."
+        "Üyelerle kendi ChatGPT projelerinde görüş.",
+        "Lonca ve gerçek ChatGPT görüşmen aynı pencerede."
       ],
       [
-        "<button type=\"button\" class=\"subtle\" id=\"pinMeeting\">",
-        "<nav id=\"meetingSwitch\" aria-label=\"Görüşme seçimi\"></nav><button type=\"button\" id=\"resumeMeeting\">Kayıtlı görüşmeyi aç</button><button type=\"button\" class=\"subtle\" id=\"pinMeeting\">"
+        "Mesajlarını yanındaki gerçek ChatGPT ekranında yaz. Üye değiştirirken sohbetlerin açık kalır.",
+        "Yanındaki gerçek ChatGPT ekranında mesaj yaz ve yanıt al. Üye değiştirdiğinde açık görüşmen korunur. Sayfa adresi doğrulanamazsa kayıtlı bağlantı yeniden açılır."
       ],
       [
-        "v0.5.1 · Görüşme odası",
-        "v0.5.2 · Entegre görüşme"
-      ]
-    ],
-    "panel.js": [
-      [
-        "$('meetingRole').textContent=m.role;",
-        "$('meetingRole').textContent=m.role;\n const switcher=$('meetingSwitch');switcher.replaceChildren();\n for(const member of members){const b=el('button',member.name,'switch-member');b.type='button';b.disabled=!member.url||member.id===m.id;b.setAttribute('aria-pressed',String(member.id===m.id));b.onclick=()=>switchMeeting(member);switcher.append(b)}"
-      ],
-      [
-        "$('allMembers').onclick=",
-        "async function switchMeeting(member){try{await GuildMeeting.begin(member);showDirectory=false;status(member.name+' görüşmesi açıldı.')}catch(e){status('Görüşme açılamadı: '+e.message)}}\n$('resumeMeeting').onclick=()=>{const m=members.find(x=>x.id===meetingState?.memberId);if(m)switchMeeting(m)};\n$('allMembers').onclick="
-      ]
-    ],
-    "panel.css": [
-      [
-        " .meeting-heading{",
-        " .meeting-heading{"
-      ],
-      [
-        "#meeting h2{",
-        "#meetingSwitch{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}#meetingSwitch button{flex:1 1 80px;width:auto;margin:0;background:#382a37;color:#f4cb8d}#meetingSwitch button[aria-pressed=true]{opacity:1;background:#75552e;color:#fff0d5;border-color:#d5b779}#meeting h2{"
+        "v0.5.2",
+        "v0.5.3"
       ]
     ],
     "hall.html": [
       [
-        "v0.5.1",
-        "v0.5.2"
+        "v0.5.2",
+        "v0.5.3"
+      ]
+    ],
+    "manifest.json": [
+      [
+        "\"version\": \"0.5.2\"",
+        "\"version\": \"0.5.3\""
       ]
     ],
     "README.txt": [
       [
         "",
-        "\n0.5.2 — Entegre görüşme: yan panelden üye değiştir ve kayıtlı görüşmeye dön. Gerçek ChatGPT sekmesi açık kalır; izinler ve kalıcı kayıtlar değişmez.\n"
+        "\n0.5.3 — Aynı pencere içinde gerçek ChatGPT görüşmesi: doğrulanabilen üye sekmesine dön, açık sohbeti koru. Kalıcı üye bağlantıları ve izinler değişmez.\n"
       ]
     ]
   },
   "hashes": {
-    "README.txt": "5a81833646edf396688cb1aa7a16dd029257b9821db217ac18029be9db4e2337",
+    "README.txt": "e9be768abcb321aa0b4358dbdcef4dcfdbd592e4d01c31d6544bfc407ae95e25",
     "art.js": "21fd329fb7648bf9e95bd2e5532236fe6395aff2b0139fe5b984da26bb3f6d9b",
     "background.js": "b9fb2291c0eebfd3cb83e709809404bf8c5d70a97d3faade0aa2132919f432bc",
     "backup.js": "5e73c2717eb04a6dd7801d0bf318b285204282f1cef314a47b1142d470d21ad8",
     "hall.css": "2f9444efb71fa806f96b956bf7b76fc190e4dcd5b6f8bac4ceaf15bc412d9ef0",
-    "hall.html": "dd7a2db99cb29f54d8c455f0cbe891cd78ee6f236b0386a941b5ef66f9708bc3",
+    "hall.html": "8b18f5f3524ac75545e33eb585700c6b98c3c7e4dca0f3bf56ab9bbcf1d2bb84",
     "hall.js": "ab597fb1427125902a70a39237dde21146da556e24897c30fe6948dd63534966",
-    "manifest.json": "396419897fb064c649a5bf8c5593f8fbedc307c08b3642c284857d3937908978",
-    "meeting.js": "39e8a8e89c7b69b5f346dced46761048723e0001b4d36f716db26dd1f7fdae83",
+    "manifest.json": "5ed281ad7cb4cd5f691bfb054e23177dc1a6dc7a325cb53d98dcf197983b06a3",
+    "meeting.js": "436ab8d6d1c83154847dbd03bf1fd6ae15cad1758124999ab79a5d0121102924",
     "panel.css": "b467661b98dfe77d7e683d9c259be378119fb8a23ec55554f6d017ad3d9ff654",
-    "panel.html": "53e7b75f72c0e2cf79bdf104f73b13b0aa69f90e434a73128bbea1a58928c087",
+    "panel.html": "c8c12ce8e6541a55fabf7d7f2b64ab265bac668e4b80c6c1bab7229be56b01dc",
     "panel.js": "99c00dcfdc495ee7aa2c9c3db4c7afe38b61d0321903a6b12f7f79ef1f705e6b"
   }
 }
