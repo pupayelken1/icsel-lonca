@@ -170,7 +170,10 @@ jobs:
               actual={n for n in z.namelist() if not n.startswith('META-INF/') and not n.endswith('/')}
               assert actual==set(expected), 'Existing release files differ'
               for name,content in expected.items():
-                  assert z.read(name)==content, 'Existing release content differs: '+name
+                  if name=='manifest.json':
+                      assert json.loads(z.read(name))==json.loads(content), 'Existing release manifest settings differ'
+                  else:
+                      assert z.read(name)==content, 'Existing release content differs: '+name
               assert any(n.startswith('META-INF/') for n in z.namelist())
           signed=pathlib.Path('signed')
           signed.mkdir(exist_ok=True)
