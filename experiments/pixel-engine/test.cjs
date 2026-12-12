@@ -1,0 +1,12 @@
+const {test}=require('node:test'); const assert=require('node:assert/strict');
+const {findPath,isWalkable,getWalkableTiles}=require('./dist/office/layout/tileMap');
+const {startGameLoop}=require('./dist/office/engine/gameLoop');
+const map=()=>Array.from({length:5},()=>Array(5).fill(1));
+test('shortest cardinal path',()=>{const p=findPath(0,0,4,4,map(),new Set());assert.equal(p.length,8);assert.deepEqual(p.at(-1),{col:4,row:4});let prev={col:0,row:0};for(const step of p){assert.equal(Math.abs(step.col-prev.col)+Math.abs(step.row-prev.row),1);prev=step}});
+test('wall, void, furniture and bounds',()=>{const m=map();m[0][1]=0;m[1][0]=255;for(const [x,y] of [[1,0],[0,1],[2,2],[-1,0],[5,0]])assert.equal(isWalkable(x,y,m,new Set(['2,2'])),false);assert.equal(getWalkableTiles(m,new Set(['2,2'])).length,22)});
+test('furniture detour',()=>{const m=map(),b=new Set(['1,2','2,2','3,2']);const p=findPath(0,2,4,2,m,b);assert.equal(p.length,6);assert.ok(p.every(q=>!b.has(q.col+','+q.row)))});
+test('unreachable and blocked destination',()=>{const m=map();m[1].fill(0);assert.deepEqual(findPath(0,0,4,4,m,new Set()),[]);assert.deepEqual(findPath(0,0,4,0,m,new Set(['4,0'])),[])});
+test('same start/end',()=>assert.deepEqual(findPath(0,0,0,0,map(),new Set()),[]));
+test('upstream invalid start is not rejected: adapter must guard it',()=>assert.notEqual(findPath(-1,0,4,0,map(),new Set()).length,0));
+test('upstream ragged map is not rejected: adapter must guard it',()=>assert.equal(isWalkable(4,1,[[1,1,1,1,1],[1]],new Set()),true));
+test('animation delta cap, redraw, stop',()=>{let id=0;let q=new Map();global.requestAnimationFrame=f=>{q.set(++id,f);return id};global.cancelAnimationFrame=n=>q.delete(n);const ctx={imageSmoothingEnabled:true};let dt=[],renders=0;const loop=startGameLoop({getContext:()=>ctx},{update:v=>dt.push(v),render:()=>renders++});const step=t=>{const [k,f]=q.entries().next().value;q.delete(k);f(t)};step(100);step(116);step(1000);assert.deepEqual(dt,[0,.016,.1]);assert.equal(ctx.imageSmoothingEnabled,false);loop.redraw();assert.equal(renders,4);assert.equal(dt.length,3);loop.stop();assert.equal(q.size,0);loop.redraw();assert.equal(renders,4)});
