@@ -1,0 +1,63 @@
+{
+  "base": "0.5.4",
+  "purpose": "Single-panel meeting entry; development patch, not a published release",
+  "files": {
+    "extension/meeting.js": [
+      [
+        "return {sidebar:await sidebar};",
+        "return {sidebar:await sidebar,windowId:win.id};"
+      ],
+      [
+        " async function back(windowId,meeting){",
+        " // Request site access while still inside the hall click handler. No native sidebar is opened.\n async function enterIntegrated(member,options={}){\n  if(!valid(member.url))throw Error('Önce geçerli bir ChatGPT bağlantısı kaydet.');\n  let allowed=false;try{allowed=await browser.permissions.request({origins:['https://chatgpt.com/*']})}catch{}\n  const result=await begin(member,{...options,showSidebar:false});\n  if(!allowed)return {ok:false,error:'ChatGPT açıldı. Lonca görünümü için site izni gerekli.'};\n  try{return await browser.runtime.sendMessage({type:'lonca-view-enable',windowId:result.windowId})||{ok:false,error:'ChatGPT açıldı; lonca görünümü başlatılamadı.'}}catch(e){return {ok:false,error:'ChatGPT açıldı; lonca görünümü başlatılamadı: '+e.message}}\n }\n async function back(windowId,meeting){"
+      ],
+      [
+        "return {key,read,begin,back,valid,isConversation,belongs};",
+        "return {key,read,begin,enterIntegrated,back,valid,isConversation,belongs};"
+      ]
+    ],
+    "extension/hall.js": [
+      [
+        "Bağlı · görüşme odası ve normal ChatGPT yan yana açılır.",
+        "Bağlı · gerçek ChatGPT içinde lonca görüşmesi açılır."
+      ],
+      [
+        "const result=await GuildMeeting.begin(m,{hallTabId,showSidebar:true});status(result.sidebar?'Görüşme açıldı.':'Görüşme açıldı. Yan paneli lonca simgesinden açabilirsin.')",
+        "const result=await GuildMeeting.enterIntegrated(m,{hallTabId});status(result.ok?'Lonca görüşmesi açıldı.':result.error)"
+      ]
+    ],
+    "extension/panel.html": [
+      [
+        "<button type=\"button\" id=\"resumeMeeting\">",
+        "<button type=\"button\" id=\"closeSidebar\" class=\"subtle\" hidden>Yan paneli kapat</button><button type=\"button\" id=\"resumeMeeting\">"
+      ]
+    ],
+    "extension/panel.js": [
+      [
+        "status('Lonca görünümü açıldı.');try{await browser.sidebarAction.close()}catch{}",
+        "status('Lonca görünümü açıldı. Çift panel varsa Yan paneli kapat düğmesini kullan.');$('closeSidebar').hidden=false;"
+      ]
+    ],
+    "extension/background.js": [
+      [
+        "async function clearTab(tabId){if(Number.isInteger(tabId))try{await browser.tabs.sendMessage(tabId,{type:'lonca-view-clear'});await browser.scripting.removeCSS({target:{tabId},files:['integrated.css'],origin:'USER'})}catch{}}",
+        "async function clearTab(tabId){if(!Number.isInteger(tabId))return;try{await browser.tabs.sendMessage(tabId,{type:'lonca-view-clear'})}catch{}try{await browser.scripting.removeCSS({target:{tabId},files:['integrated.css'],origin:'USER'})}catch{}}"
+      ],
+      [
+        "}catch(e){return {ok:false,error:'Lonca görünümü açılamadı: '+e.message}}",
+        "}catch(e){await clearTab(tab.id);viewTabs.delete(windowId);return {ok:false,error:'Lonca görünümü açılamadı: '+e.message}}"
+      ]
+    ]
+  },
+  "append": {
+    "extension/panel.js": "\n$('closeSidebar').onclick=()=>{try{browser.sidebarAction.close().catch(e=>status(e.message))}catch(e){status(e.message)}};\n"
+  },
+  "sha256_after": {
+    "extension/meeting.js": "5c4011acbbf16fa8c2acbae3e3ee72275f8b0de1801fd8fd4ada5b2b4a7cce07",
+    "extension/hall.js": "1bd86a62ceb5d5499de5e485b98d544a51565ceb1fc57ae58464f5cb5151dc1d",
+    "extension/panel.html": "e4da0fb0fa46c6882323a3fd54c7498b679604f71b62b908ee2bfbb0440022d3",
+    "extension/panel.js": "edcfd6851c57b3a5a15391d95e09a7a568ee16dc41c35516088dd8a2638473af",
+    "extension/background.js": "04a0cab84fe4a05d2a71efd684ec21bf3ca579e6d71bb328cbd4fd6e4b9ef1f4"
+  },
+  "verification": "Applied to the supplied 0.5.4 source in the sandbox; 8/8 Node mock tests passed. Not tested in live Firefox; not signed or published. Apply only to matching 0.5.4 source, validate hashes, run tests and use separate Firefox test profile. No permission or storage schema changes."
+}
