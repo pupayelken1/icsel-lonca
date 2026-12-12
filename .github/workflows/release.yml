@@ -127,7 +127,7 @@ jobs:
       - name: Install Mozilla signing tool
         run: npm install --global web-ext@10.9.0
       - name: Validate extension
-        run: web-ext lint --source-dir extension
+        run: web-ext lint --self-hosted --source-dir extension
       - name: Sign with Mozilla
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
