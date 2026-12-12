@@ -28,8 +28,8 @@ jobs:
           import base64, hashlib, hmac, io, json, os, pathlib, secrets, time, urllib.request, urllib.parse, urllib.error, zipfile
           p=pathlib.Path('release/approved.json')
           req=json.loads(p.read_text())
-          if not (req.get('bootstrap_043') or req.get('delta_051')): raise SystemExit(0)
-          assert req['version'] in ('0.4.3','0.5.1')
+          if not (req.get('bootstrap_043') or req.get('delta_051') or req.get('patch_052')): raise SystemExit(0)
+          assert req['version'] in ('0.4.3','0.5.1','0.5.2')
           def b64(data): return base64.urlsafe_b64encode(data).rstrip(b'=')
           def jwt():
               now=int(time.time())
@@ -61,6 +61,38 @@ jobs:
           assert meta['version']=='0.4.2' and meta['channel']=='unlisted'
           data=download(meta['file']['url'])
           assert hashlib.sha256(data).hexdigest()=='4db2797db7d5530415478cd7e82955b598ce750e4f60c4ae76a4a696f852ad14', 'Baseline hash mismatch'
+          if req.get('patch_052'):
+              endpoint='https://addons.mozilla.org/api/v5/addons/addon/'+urllib.parse.quote('icsel-lonca@personal.invalid',safe='')+'/versions/0.5.1/'
+              meta=json.loads(download(endpoint))
+              assert meta['version']=='0.5.1' and meta['channel']=='unlisted'
+              data=download(meta['file']['url'])
+              names=set(req['baseline_hashes'])
+              assert names==set(req['hashes'])=={'README.txt','art.js','background.js','backup.js','hall.css','hall.html','hall.js','manifest.json','meeting.js','panel.css','panel.html','panel.js'}
+              assert set(req['patches'])<=names
+              out=io.BytesIO()
+              with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as target:
+                  assert {n for n in source.namelist() if not n.startswith('META-INF/') and not n.endswith('/')}==names
+                  for name in sorted(names):
+                      original=source.read(name)
+                      if name=='manifest.json':
+                          assert json.loads(original)==req['baseline_manifest']
+                          original=(json.dumps(req['baseline_manifest'],ensure_ascii=False,indent=2)+'\n').encode()
+                      assert hashlib.sha256(original).hexdigest()==req['baseline_hashes'][name], 'Baseline content mismatch: '+name
+                      content=original
+                      if name in req['patches']:
+                          value=original.decode()
+                          for old,new in req['patches'][name]:
+                              if not old: value+=new
+                              else:
+                                  assert value.count(old)==(2 if name=='hall.html' else 1)
+                                  value=value.replace(old,new)
+                          content=value.encode()
+                      assert hashlib.sha256(content).hexdigest()==req['hashes'][name], 'Approved content mismatch: '+name
+                      target.writestr(name,content)
+              req['zip_base64']=base64.b64encode(out.getvalue()).decode()
+              p.write_text(json.dumps(req))
+              print('All 12 approved 0.5.2 source hashes verified')
+              raise SystemExit(0)
           if req.get('delta_051'):
               import zlib
               assert req['version']=='0.5.1'
