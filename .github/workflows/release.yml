@@ -19,6 +19,73 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Reconstruct verified test package
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          python - <<'PY'
+          import base64, hashlib, hmac, io, json, os, pathlib, secrets, time, urllib.request, urllib.parse, zipfile
+          p=pathlib.Path('release/approved.json')
+          req=json.loads(p.read_text())
+          if not req.get('bootstrap_043'): raise SystemExit(0)
+          assert req['version']=='0.4.3'
+          def b64(data): return base64.urlsafe_b64encode(data).rstrip(b'=')
+          def jwt():
+              now=int(time.time())
+              msg=b64(b'{"alg":"HS256","typ":"JWT"}')+b'.'+b64(json.dumps(dict(iss=os.environ['WEB_EXT_API_KEY'],jti=secrets.token_hex(16),iat=now,exp=now+60)).encode())
+              return (msg+b'.'+b64(hmac.new(os.environ['WEB_EXT_API_SECRET'].encode(),msg,hashlib.sha256).digest())).decode()
+          class SafeRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  assert urllib.parse.urlsplit(newurl).scheme=='https'
+                  return super().redirect_request(req,fp,code,msg,headers,newurl)
+          opener=urllib.request.build_opener(SafeRedirect())
+          def download(url):
+              parsed=urllib.parse.urlsplit(url)
+              assert parsed.scheme=='https' and parsed.hostname in ('addons.mozilla.org','addons.cdn.mozilla.net') and not parsed.username and not parsed.password
+              request=urllib.request.Request(url,headers={'User-Agent':'IcselLoncaRelease/1.0'})
+              if parsed.hostname=='addons.mozilla.org': request.add_unredirected_header('Authorization','JWT '+jwt())
+              with opener.open(request,timeout=60) as response: data=response.read(1000001)
+              assert len(data)<=1000000
+              return data
+          endpoint='https://addons.mozilla.org/api/v5/addons/addon/'+urllib.parse.quote('icsel-lonca@personal.invalid',safe='')+'/versions/0.4.2/'
+          meta=json.loads(download(endpoint))
+          assert meta['version']=='0.4.2' and meta['channel']=='unlisted'
+          data=download(meta['file']['url'])
+          assert hashlib.sha256(data).hexdigest()=='4db2797db7d5530415478cd7e82955b598ce750e4f60c4ae76a4a696f852ad14', 'Baseline hash mismatch'
+          expected={
+              'README.txt':'f0de56fdef793583c85a29d4fa81ae471d0586625cacce5e15086ba67e30338f',
+              'art.js':'21fd329fb7648bf9e95bd2e5532236fe6395aff2b0139fe5b984da26bb3f6d9b',
+              'background.js':'b9fb2291c0eebfd3cb83e709809404bf8c5d70a97d3faade0aa2132919f432bc',
+              'backup.js':'5e73c2717eb04a6dd7801d0bf318b285204282f1cef314a47b1142d470d21ad8',
+              'hall.css':'2f9444efb71fa806f96b956bf7b76fc190e4dcd5b6f8bac4ceaf15bc412d9ef0',
+              'hall.html':'87bb612c625eacda7a83778bfeb1aac652cc7a6753da775498a491f9569aee4e',
+              'hall.js':'daeb2d48f2905fb4dc8b5e7c626832cd99482a62c020445c08969f8a4ae4f9f0',
+              'manifest.json':'51efdc30d9c5afb2542f1323c608fac1974b15ff32fd7563381b4c9a618834c2',
+              'panel.css':'1e14cde15ad5de691135dfeaff42728b6dbcc623f2990c63b477a5ece105fd90',
+              'panel.html':'77795f4e90abf2aab6f592320ad413855d5accdba1a42d4d88df3f53c140694c',
+              'panel.js':'4d39c4bf8c159b51e987e6347b41e39196023e13558666b2e80d22b10ec75c44'}
+          out=io.BytesIO()
+          with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as target:
+              assert set(n for n in source.namelist() if not n.startswith('META-INF/'))==set(expected)
+              for name,digest in expected.items():
+                  content=source.read(name)
+                  if name=='manifest.json':
+                      manifest=json.loads(content)
+                      manifest['version']='0.4.3'
+                      content=(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode()
+                  elif name=='README.txt':
+                      content+='\n0.4.3 — Güncelleme testi: yalnızca sürüm numarası ve görünür altbilgi değişti. Depolama anahtarları, izinler ve güncelleme adresi değişmedi.\n'.encode()
+                  elif name=='hall.html':
+                      content=content.replace('İçsel Lonca · Yerel yönetim salonu'.encode(),'İçsel Lonca v0.4.3 · Güncelleme testi'.encode())
+                  elif name=='panel.html':
+                      content=content.replace('v0.4.2 · Yaşayan lonca'.encode(),'v0.4.3 · Yaşayan lonca · Güncelleme testi'.encode())
+                  assert hashlib.sha256(content).hexdigest()==digest, 'Approved file hash mismatch: '+name
+                  target.writestr(name,content)
+          req['zip_base64']=base64.b64encode(out.getvalue()).decode()
+          p.write_text(json.dumps(req))
+          print('All 11 approved file hashes verified')
+          PY
       - name: Validate approved package
         run: |
           python - <<'PY'
