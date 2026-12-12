@@ -1,0 +1,99 @@
+name: Icsel Lonca approved release
+on:
+  push:
+    branches: [main]
+    paths: ['release/approved.json']
+concurrency:
+  group: lonca-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate approved package
+        run: |
+          python - <<'PY'
+          import base64, io, json, pathlib, re, zipfile
+          req=json.loads(pathlib.Path('release/approved.json').read_text())
+          version=req['version']
+          assert re.fullmatch(r'\d+\.\d+\.\d+',version)
+          assert tuple(map(int,version.split('.'))) > (0,4,2)
+          data=base64.b64decode(req['zip_base64'],validate=True)
+          assert len(data)<5_000_000
+          allowed={'.js','.css','.html','.json','.txt','.md','.png','.jpg','.jpeg','.webp','.svg','.woff2'}
+          root=pathlib.Path('extension')
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              assert sum(x.file_size for x in z.infolist())<20_000_000
+              for entry in z.infolist():
+                  if entry.is_dir(): continue
+                  p=pathlib.PurePosixPath(entry.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and all(not k.startswith('.') for k in p.parts)
+                  assert p.suffix.lower() in allowed and not p.name.startswith('web-ext-config')
+                  assert '\\' not in entry.filename
+                  target=root.joinpath(*p.parts)
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(z.read(entry))
+          manifest=json.loads((root/'manifest.json').read_text())
+          assert manifest['version']==version
+          gecko=manifest['browser_specific_settings']['gecko']
+          assert gecko['id']=='icsel-lonca@personal.invalid'
+          assert gecko['update_url']=='https://pupayelken1.github.io/icsel-lonca/updates.json'
+          pathlib.Path('release-version.txt').write_text(version)
+          PY
+      - name: Install Mozilla signing tool
+        run: npm install --global web-ext@10.9.0
+      - name: Validate extension
+        run: web-ext lint --source-dir extension
+      - name: Sign with Mozilla
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          test -n "$WEB_EXT_API_KEY" && test -n "$WEB_EXT_API_SECRET"
+          web-ext sign --channel=unlisted --source-dir extension --artifacts-dir signed
+      - name: Prepare signed update website
+        run: |
+          python - <<'PY'
+          import json, hashlib, shutil, pathlib, zipfile
+          version=pathlib.Path('release-version.txt').read_text()
+          files=list(pathlib.Path('signed').glob('*.xpi'))
+          assert len(files)==1
+          with zipfile.ZipFile(files[0]) as z:
+              m=json.loads(z.read('manifest.json'))
+              assert m['version']==version
+              assert m['browser_specific_settings']['gecko']['id']=='icsel-lonca@personal.invalid'
+              assert any(n.startswith('META-INF/') for n in z.namelist())
+          site=pathlib.Path('site')
+          site.mkdir()
+          name='icsel-lonca-'+version+'.xpi'
+          shutil.copyfile(files[0],site/name)
+          digest=hashlib.sha256((site/name).read_bytes()).hexdigest()
+          update={'addons':{'icsel-lonca@personal.invalid':{'updates':[{'version':version,'update_link':'https://pupayelken1.github.io/icsel-lonca/'+name,'update_hash':'sha256:'+digest}]}}}
+          (site/'updates.json').write_text(json.dumps(update,indent=2)+'\n')
+          (site/'index.html').write_text('<!doctype html><meta charset="utf-8"><title>İçsel Lonca</title><h1>İçsel Lonca</h1><p>Onaylanan imzalı sürüm: '+version+'</p>')
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy signed release
+        id: deployment
+        uses: actions/deploy-pages@v4
